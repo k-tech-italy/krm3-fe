@@ -10,6 +10,8 @@ export interface Category {
   str: string;
   parent?: Category;
   title: string;
+  // the title prefixed by the ancestors' ones ("Parent:Child")
+  fullTitle?: string;
 }
 
 export interface City {
@@ -60,6 +62,8 @@ export interface ExpenseError {
   documentType: string[] | undefined;
   paymentType: string[] | undefined;
   currency: string[] | undefined;
+  image?: string[];
+  amountReimbursement?: string[];
 }
 
 // Interface for component
@@ -147,6 +151,8 @@ export interface TypeOfPayment {
   id: number;
   parent?: TypeOfPayment;
   title: string;
+  // the title prefixed by the ancestors' ones ("Parent:Child")
+  fullTitle?: string;
   str: string;
 }
 
