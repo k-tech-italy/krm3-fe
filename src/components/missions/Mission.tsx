@@ -41,6 +41,7 @@ export function Mission() {
   const defaultExpense = {
     mission: id,
     amountCurrency: "0",
+    currency: data?.defaultCurrency?.iso3,
     day: moment(today).format("YYYY-MM-DD"),
   } as ExpenseInterface;
 
@@ -101,8 +102,8 @@ export function Mission() {
                     return {
                       ...item,
                       amountCurrency_label: `${item.amountCurrency} ${item.currencySymbol ?? item.currency}`,
-                      category_title: item.category.title,
-                      paymentType_title: item.paymentType.title,
+                      category_title: item.category.fullTitle ?? item.category.title,
+                      paymentType_title: item.paymentType.fullTitle ?? item.paymentType.title,
                       documentType_title: item.documentType.title,
                     };
                   })

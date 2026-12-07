@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import moment from "moment";
 import DatePicker from "react-datepicker";
 import Select, { SingleValue } from "react-select";
@@ -10,6 +10,7 @@ import {
   useGetTypeOfPayment,
 } from "../../../hooks/useExpense";
 import { krm3SelectStyles } from "../../commons/selectStyles";
+import { fullTitleOptions } from "../../../utils/fullTitleOptions";
 import "react-datepicker/dist/react-datepicker.css";
 import "../expense.css";
 
@@ -21,13 +22,17 @@ interface Option {
 interface Props {
   expense: ExpenseInterface;
   error?: ExpenseError;
+  // the reimbursement amount is shown (and sent) only to users with view_any/manage_any_expense
+  canSetReimbursement?: boolean;
+  // told when a chosen attachment starts and finishes being read, so the parent can hold the save
+  onFileReading?: (reading: boolean) => void;
 }
 
 export function ExpenseEditForm(props: Props) {
   const [expenseEdit, setExpenseEdit] = useState<ExpenseInterface>(props.expense);
   const [error, setError] = useState<ExpenseError | undefined>(props.error);
-  const [progressBar, setProgressBar] = useState({ now: 0, max: 100 });
-  const [, setShowProgressBar] = useState(false);
+  // the reader of the last chosen attachment: a file chosen while another is read replaces it
+  const fileReaderRef = useRef<FileReader | null>(null);
 
   const currencyList = useGetCurrencies();
   const typeOfPaymentList = useGetTypeOfPayment();
@@ -88,39 +93,29 @@ export function ExpenseEditForm(props: Props) {
     const file = e.target.files?.[0];
     if (!file) return;
     const fileReader = new FileReader();
+    fileReaderRef.current = fileReader;
+    delete error?.image;
+    props.onFileReading?.(true);
+    fileReader.onloadend = () => {
+      if (fileReaderRef.current !== fileReader) return; // superseded by a newer choice
+      fileReaderRef.current = null;
+      props.onFileReading?.(false);
+      if (fileReader.error || typeof fileReader.result !== "string") {
+        setError({ ...error, image: ["Impossibile leggere il file"] } as ExpenseError);
+        return;
+      }
+      props.expense.image = fileReader.result;
+      setExpenseEdit({ ...expenseEdit, image: fileReader.result });
+    };
     fileReader.readAsDataURL(file);
-    fileReader.onloadstart = () => {
-      setShowProgressBar(true);
-    };
-    fileReader.onprogress = (pe) => {
-      if (pe.lengthComputable) {
-        setProgressBar({ ...progressBar, now: pe.loaded, max: pe.total });
-      }
-    };
-    fileReader.onloadend = (pe) => {
-      console.log("DONE", fileReader.readyState);
-      //setShowProgressBar(false)
-      //setProgressBar({ ...progressBar, now: 0, max: pe.total })
-      if (progressBar.now === pe.total) {
-        setShowProgressBar(false);
-      }
-      props.expense.image = fileReader.result as string;
-      setExpenseEdit({ ...expenseEdit, image: fileReader.result as string });
-    };
   }
 
-  const categoryOptions: Option[] = (categoryList?.results || []).map((c) => ({
-    value: c.id,
-    label: c.title,
-  }));
+  const categoryOptions = fullTitleOptions(categoryList?.results || []);
   const documentTypeOptions: Option[] = (typeOfDocumentList?.results || []).map((d) => ({
     value: d.id,
     label: d.title,
   }));
-  const paymentTypeOptions: Option[] = (typeOfPaymentList?.results || []).map((p) => ({
-    value: p.id,
-    label: p.title,
-  }));
+  const paymentTypeOptions = fullTitleOptions(typeOfPaymentList?.results || []);
 
   return (
     <form className="space-y-6">
@@ -255,33 +250,41 @@ export function ExpenseEditForm(props: Props) {
         </div>
         {!!error?.currency && <div className="text-red-500 text-sm mt-1">{error.currency}</div>}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center mb-4">
-        <label className="font-semibold">Importo rimborso in €</label>
-        <div>
-          <input
-            data-testid="amount-reimbursement-input"
-            className="w-full border border-gray-300 rounded-md p-2 text-right"
-            placeholder="Disabled input"
-            onChange={(e) => {
-              setExpenseEdit({
-                ...expenseEdit,
-                amountReimbursement: e.target.value,
-              });
-              props.expense.amountReimbursement = e.target.value;
-            }}
-            value={expenseEdit.amountReimbursement || 0}
-          />
+      {props.canSetReimbursement && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center mb-4">
+          <label className="font-semibold">Importo rimborso in €</label>
+          <div>
+            <input
+              data-testid="amount-reimbursement-input"
+              className="w-full border border-gray-300 rounded-md p-2 text-right"
+              placeholder="Disabled input"
+              onChange={(e) => {
+                setExpenseEdit({
+                  ...expenseEdit,
+                  amountReimbursement: e.target.value,
+                });
+                props.expense.amountReimbursement = e.target.value;
+              }}
+              value={expenseEdit.amountReimbursement || 0}
+            />
+          </div>
+          <label
+            className={`font-semibold ${
+              !!props.expense.amountReimbursement &&
+              parseFloat(props.expense.amountReimbursement) < 1
+                ? "text-red-500"
+                : ""
+            }`}
+          >
+            Azienda {props.expense.amountReimbursement ? expenseEdit.amountReimbursement : ""} €
+          </label>
+          {!!error?.amountReimbursement && (
+            <div className="text-red-500 text-sm mt-1 sm:col-span-3">
+              {error.amountReimbursement}
+            </div>
+          )}
         </div>
-        <label
-          className={`font-semibold ${
-            !!props.expense.amountReimbursement && parseFloat(props.expense.amountReimbursement) < 1
-              ? "text-red-500"
-              : ""
-          }`}
-        >
-          Azienda {props.expense.amountReimbursement ? expenseEdit.amountReimbursement : ""} €
-        </label>
-      </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center mb-4">
         <label className="font-semibold mb-2 block" htmlFor="inputGroupFile04">
           Allegato
@@ -294,6 +297,7 @@ export function ExpenseEditForm(props: Props) {
             id="inputGroupFile04"
             onChange={handleUploadImage}
           />
+          {!!error?.image && <div className="text-red-500 text-sm mt-1">{error.image}</div>}
         </div>
       </div>
     </form>

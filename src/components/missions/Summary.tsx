@@ -1,5 +1,5 @@
 import { MissionInterface, MissionStatus } from "../../restapi/types";
-import { CalendarDays, MapPin, User, Briefcase, Hash } from "lucide-react";
+import { CalendarDays, MapPin, User, Briefcase, Hash, Coins } from "lucide-react";
 import { missionDisplayTitle } from "../../utils/mission";
 
 interface Props {
@@ -76,7 +76,7 @@ export default function MissionSummary(props: Props) {
       </div>
 
       <div className="p-5">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
           <div className="flex items-start">
             <User size={22} className="text-krm3-primary mt-1 mr-3" />
             <div>
@@ -98,6 +98,20 @@ export default function MissionSummary(props: Props) {
             <div>
               <small className="uppercase text-gray-500 font-semibold text-xs">Location</small>
               <p className="font-medium text-gray-800">{props.data.city.name}</p>
+            </div>
+          </div>
+          <div className="flex items-start">
+            <Coins size={22} className="text-krm3-primary mt-1 mr-3" />
+            <div>
+              <small className="uppercase text-gray-500 font-semibold text-xs">
+                Default currency
+              </small>
+              <p data-testid="mission-default-currency" className="font-medium text-gray-800">
+                {props.data.defaultCurrency?.iso3 ?? "-"}
+                {!!props.data.defaultCurrency?.symbol &&
+                  props.data.defaultCurrency.symbol !== props.data.defaultCurrency.iso3 &&
+                  ` (${props.data.defaultCurrency.symbol})`}
+              </p>
             </div>
           </div>
         </div>

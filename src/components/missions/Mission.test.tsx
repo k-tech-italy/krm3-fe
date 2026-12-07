@@ -266,11 +266,44 @@ describe("Mission", () => {
         expense: {
           mission: 1,
           amountCurrency: "0",
+          currency: "PLN",
           day: moment(today).format("YYYY-MM-DD"),
         },
         onClose: expect.any(Function),
       },
       expect.any(Object)
     );
+  });
+  it("presets the mission default currency on a new expense", () => {
+    renderMission();
+    fireEvent.click(screen.getByTestId("add-expense-button"));
+    expect(ExpenseEdit).toBeCalledWith(
+      expect.objectContaining({ expense: expect.objectContaining({ currency: "PLN" }) }),
+      expect.any(Object)
+    );
+  });
+  it("shows the mission default currency", () => {
+    renderMission();
+    expect(screen.getByTestId("mission-default-currency")).toHaveTextContent("PLN (zł)");
+  });
+  it("shows the full titles of category and payment type in the expenses table", () => {
+    const current = useMissons.useGetMission(1);
+    const expense = current.data!.expenses[0];
+    vi.spyOn(useMissons, "useGetMission").mockReturnValue({
+      ...current,
+      data: {
+        ...current.data,
+        expenses: [
+          {
+            ...expense,
+            category: { ...expense.category, fullTitle: "Travel:Train" },
+            paymentType: { ...expense.paymentType, fullTitle: "Company:Card" },
+          },
+        ],
+      },
+    } as unknown as ReturnType<typeof useMissons.useGetMission>);
+    renderMission();
+    expect(screen.getByText("Travel:Train")).toBeInTheDocument();
+    expect(screen.getByText("Company:Card")).toBeInTheDocument();
   });
 });
