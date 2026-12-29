@@ -111,16 +111,15 @@ export const TimeSheetRow: React.FC<TimeSheetRowProps> = ({
       dayEntry && timesheet.taskEntries?.some((entry) => entry.dayEntry === dayEntry.id)
     );
 
-    const type: TaskEntryCellType =
-      dayEntry?.askedHoliday || (dayEntry?.isHoliday && !hasTaskEntriesForDay)
+    const type: TaskEntryCellType = dayEntry?.isSick
+      ? TaskEntryCellType.SICK
+      : dayEntry?.askedHoliday || (dayEntry?.isHoliday && !hasTaskEntriesForDay)
         ? TaskEntryCellType.HOLIDAY
-        : dayEntry?.isSick
-          ? TaskEntryCellType.SICK
-          : isTaskFinished(day)
-            ? TaskEntryCellType.FINISHED
-            : isLockedDay
-              ? TaskEntryCellType.CLOSED
-              : TaskEntryCellType.TASK;
+        : isTaskFinished(day)
+          ? TaskEntryCellType.FINISHED
+          : isLockedDay
+            ? TaskEntryCellType.CLOSED
+            : TaskEntryCellType.TASK;
 
     const isInSelectedWeekdays =
       isMonthView ||

@@ -82,13 +82,13 @@ export default function EditDayEntry({
   const [coveredHoursError, setCoveredHoursError] = useState<string | null>(null);
   const [specialReason, setSpecialReason] = useState<string | undefined>();
   const [isDirty, setIsDirty] = useState(false);
-  const isSpecialReasonMissing = (specialLeaveHours ?? 0) > 0 && !specialReason;
+  const isHolidayOrSick = entryType === "holiday" || entryType === "sick";
+  const isSpecialReasonMissing = !isHolidayOrSick && (specialLeaveHours ?? 0) > 0 && !specialReason;
   const protocolNumberError =
     protocolNumber && !/^\d+$/.test(protocolNumber)
       ? "Protocol number must contain digits only."
       : null;
   const hasBankOperation = (bankTo ?? 0) > 0 || (bankFrom ?? 0) > 0;
-  const isHolidayOrSick = entryType === "holiday" || entryType === "sick";
   const hasLeaveRestOrSpecialLeave =
     (leaveHours ?? 0) > 0 || (restHours ?? 0) > 0 || (specialLeaveHours ?? 0) > 0;
   const bankEntryTypeError =
@@ -215,29 +215,21 @@ export default function EditDayEntry({
       }
     }
   }
-  const handleDatesChange = (
-    startDate: Date = fromDate,
-    endDate: Date = toDate,
-    skipNonWorkingDays = true
-  ): string[] => {
-    const nonClosedDates = getDatesBetween(startDate, endDate, calendarDays, false);
+  const openDates = getDatesBetween(fromDate, toDate, calendarDays, false);
+  const skipNonWorkingDays = entryType !== "sick" && (!!entryType || hasHours);
+  const eligibleDates = skipNonWorkingDays
+    ? openDates.filter((date) => {
+        if (getDayType(date, calendarDays) === DayType.WORK_DAY) {
+          return true;
+        }
 
-    if (!skipNonWorkingDays) {
-      return nonClosedDates;
-    }
+        const existingDayEntry = dayEntries.find(
+          (entry) => normalizeDate(entry.day) === normalizeDate(date)
+        );
 
-    return nonClosedDates.filter((date) => {
-      if (getDayType(date, calendarDays) === DayType.WORK_DAY) {
-        return true;
-      }
-
-      const existingDayEntry = dayEntries.find(
-        (entry) => normalizeDate(entry.day) === normalizeDate(date)
-      );
-
-      return Boolean(existingDayEntry?.askedHoliday && !existingDayEntry.isHoliday);
-    });
-  };
+        return Boolean(existingDayEntry?.askedHoliday && !existingDayEntry.isHoliday);
+      })
+    : openDates;
 
   const handleEntryTypeChange = (type: string) => {
     if (readOnly) return; // Prevent changes in read-only mode
@@ -251,7 +243,7 @@ export default function EditDayEntry({
 
   useEffect(() => {
     setCoveredHoursError(null);
-    if (bankEntryTypeError) {
+    if (isHolidayOrSick || bankEntryTypeError) {
       return;
     }
     if (
@@ -306,6 +298,7 @@ export default function EditDayEntry({
     taskEntries,
     dayEntries,
     schedule,
+    isHolidayOrSick,
     bankEntryTypeError,
   ]);
 
@@ -316,28 +309,22 @@ export default function EditDayEntry({
 
     if (!isDirty || !hasSavableData) return;
 
-    const dates = handleDatesChange(fromDate, toDate, !!entryType || hasHours);
-    if (dates.length === 0) return;
+    if (eligibleDates.length === 0) return;
 
     const payload = {
       bank: (bankTo || 0) - (bankFrom || 0),
       askedHoliday: entryType === "holiday",
       isSick: entryType === "sick",
-      leaveHours: entryType === "holiday" || entryType === "sick" ? 0 : leaveHours || 0,
-      specialLeaveHours:
-        entryType === "holiday" || entryType === "sick" ? 0 : specialLeaveHours || 0,
+      leaveHours: isHolidayOrSick ? 0 : leaveHours || 0,
+      specialLeaveHours: isHolidayOrSick ? 0 : specialLeaveHours || 0,
       specialLeaveReason:
-        entryType === "holiday" || entryType === "sick" || !specialLeaveHours
-          ? null
-          : specialReason
-            ? Number(specialReason)
-            : null,
-      restHours: entryType === "holiday" || entryType === "sick" ? 0 : restHours || 0,
+        isHolidayOrSick || !specialLeaveHours ? null : specialReason ? Number(specialReason) : null,
+      restHours: isHolidayOrSick ? 0 : restHours || 0,
       comment,
       protocolNumber: entryType === "sick" ? protocolNumber || null : null,
     };
 
-    saveDays({ dates, ...payload }).then(onClose);
+    saveDays({ dates: eligibleDates, ...payload }).then(onClose);
   };
 
   const clearableDayEntries = dayEntries.filter((entry) => {
@@ -346,7 +333,7 @@ export default function EditDayEntry({
     return (
       isDayInRange(fromDate, toDate, normalizedDay) &&
       !entry.closed &&
-      (!entry.isHoliday || hasTaskEntries)
+      (!entry.isHoliday || entry.isSick || hasTaskEntries)
     );
   });
 
@@ -463,16 +450,8 @@ export default function EditDayEntry({
                 entryType === "sick"
                   ? "bg-yellow-100 border-krm3-primary text-yellow-700"
                   : "bg-card border-app text-app hover:bg-app"
-              }
-                  ${
-                    minHoursScheduledForSelectedPeriod() == 0
-                      ? "cursor-not-allowed btn-striped"
-                      : "cursor-pointer"
-                  }
-                `}
-              onClick={() => {
-                if (minHoursScheduledForSelectedPeriod() > 0) handleEntryTypeChange("sick");
-              }}
+              } ${readOnly ? "cursor-not-allowed btn-striped" : "cursor-pointer"}`}
+              onClick={() => handleEntryTypeChange("sick")}
             >
               <input
                 data-testid="day-entry-sick-radio"
@@ -488,7 +467,7 @@ export default function EditDayEntry({
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          {!["holiday", "sick"].includes(entryType || "") && (
+          {!isHolidayOrSick && (
             <>
               <div className="transition-all duration-300 ease-in-out">
                 <label
@@ -729,12 +708,20 @@ export default function EditDayEntry({
             isCheckbox={false}
             overrideEntries={overrideEntries}
             setOverrideEntries={setOverrideEntries}
-            message="Day locked and no working days will be skipped automatically"
+            message={
+              entryType === "sick"
+                ? "Only locked days will be skipped automatically."
+                : "Day locked and no working days will be skipped automatically"
+            }
           />
         )}
-        {!readOnly && !!entryType && handleDatesChange().length === 0 && (
+        {!readOnly && !!entryType && eligibleDates.length === 0 && (
           <ErrorMessage
-            message={"You must select at least one day which is not locked and is a working day"}
+            message={
+              entryType === "sick"
+                ? "You must select at least one unlocked day"
+                : "You must select at least one day which is not locked and is a working day"
+            }
           />
         )}
 
@@ -799,7 +786,7 @@ export default function EditDayEntry({
               !!protocolNumberError ||
               isSpecialReasonMissing ||
               readOnly ||
-              (!!entryType && handleDatesChange().length === 0)
+              eligibleDates.length === 0
             }
             type="submit"
             style="primary"

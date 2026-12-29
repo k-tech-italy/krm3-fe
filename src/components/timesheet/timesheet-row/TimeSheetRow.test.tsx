@@ -67,6 +67,19 @@ describe("TimeSheetRow", () => {
     expect(container.querySelector('[id^="holiday-cell-"]')).not.toBeInTheDocument();
   });
 
+  it("shows the sick day icon on a public holiday without task entries", () => {
+    const sickHoliday = { ...dayEntry, isHoliday: true, isSick: true };
+    const { container } = render(
+      <TimeSheetRow
+        {...baseProps}
+        timesheet={{ ...timesheet, dayEntries: [sickHoliday], taskEntries: [] }}
+      />
+    );
+
+    expect(container.querySelector('[id^="sick-day-cell-"] svg')).toBeInTheDocument();
+    expect(container.querySelector('[id^="holiday-cell-"]')).not.toBeInTheDocument();
+  });
+
   it("renders an empty task cell without a task entry", () => {
     render(<TimeSheetRow {...baseProps} timesheet={{ ...timesheet, taskEntries: [] }} />);
     expect(screen.getByText("Task 3")).toBeInTheDocument();
