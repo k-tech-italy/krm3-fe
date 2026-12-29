@@ -76,6 +76,127 @@ describe("EditDayEntry", () => {
     );
   });
 
+  describe("non-working days", () => {
+    const range = {
+      ...baseProps,
+      startDate: new Date("2024-04-25"),
+      endDate: new Date("2024-04-30"),
+      calendarDays: {
+        "2024-04-25": { closed: false, hol: true, nwd: true },
+        "2024-04-26": { closed: false, hol: false, nwd: false },
+        "2024-04-27": { closed: false, hol: false, nwd: true },
+        "2024-04-28": { closed: false, hol: false, nwd: true },
+        "2024-04-29": { closed: false, hol: false, nwd: false },
+        "2024-04-30": { closed: false, hol: false, nwd: false },
+      },
+      schedule: {
+        "2024_04_25": 0,
+        "2024_04_26": 8,
+        "2024_04_27": 0,
+        "2024_04_28": 0,
+        "2024_04_29": 8,
+        "2024_04_30": 8,
+      },
+    };
+
+    it.each([
+      ["a day off", ["2024-04-27"]],
+      ["a public holiday", ["2024-04-25"]],
+      [
+        "Thursday through Tuesday",
+        ["2024-04-25", "2024-04-26", "2024-04-27", "2024-04-28", "2024-04-29", "2024-04-30"],
+      ],
+    ])("saves Sick Day for %s", (_scenario, dates) => {
+      render(
+        <EditDayEntry
+          {...range}
+          startDate={new Date(dates[0])}
+          endDate={new Date(dates[dates.length - 1])}
+        />
+      );
+
+      fireEvent.click(screen.getByText("Sick Day"));
+      expect(screen.getByTestId("day-entry-sick-radio")).toBeChecked();
+      const save = screen.getByTestId("day-entry-submit-button");
+      expect(save).toBeEnabled();
+      fireEvent.click(save);
+
+      expect(saveDays).toHaveBeenCalledTimes(1);
+      expect(saveDays).toHaveBeenCalledWith(
+        expect.objectContaining({ dates, isSick: true, askedHoliday: false })
+      );
+    });
+
+    it.each([
+      ["leave", { leaveHours: 2 }],
+      ["rest", { restHours: 2 }],
+      ["special leave", { specialLeaveHours: 2, specialLeaveReason: 1 }],
+    ])("replaces Friday's %s with Sick Day through Monday", (_absence, hours) => {
+      render(
+        <EditDayEntry
+          {...range}
+          startDate={new Date("2024-04-26")}
+          endDate={new Date("2024-04-29")}
+          dayEntries={[makeDayEntry({ day: "2024-04-26", ...hours })]}
+        />
+      );
+
+      fireEvent.click(screen.getByText("Sick Day"));
+      const save = screen.getByTestId("day-entry-submit-button");
+      expect(save).toBeEnabled();
+      fireEvent.click(save);
+
+      expect(saveDays).toHaveBeenCalledTimes(1);
+      expect(saveDays).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dates: ["2024-04-26", "2024-04-27", "2024-04-28", "2024-04-29"],
+          isSick: true,
+          askedHoliday: false,
+          leaveHours: 0,
+          restHours: 0,
+          specialLeaveHours: 0,
+          specialLeaveReason: null,
+        })
+      );
+    });
+
+    it("blocks Holiday from Thursday's public holiday through Tuesday", () => {
+      render(<EditDayEntry {...range} />);
+
+      fireEvent.click(screen.getByText("Holiday"));
+      expect(screen.getByTestId("day-entry-holiday-radio")).not.toBeChecked();
+      expect(screen.getByTestId("day-entry-submit-button")).toBeDisabled();
+      expect(saveDays).not.toHaveBeenCalled();
+    });
+
+    it("blocks Holiday when a weekend falls between working days", () => {
+      render(<EditDayEntry {...range} startDate={new Date("2024-04-26")} />);
+
+      fireEvent.click(screen.getByText("Holiday"));
+      expect(screen.getByTestId("day-entry-holiday-radio")).not.toBeChecked();
+      expect(screen.getByTestId("day-entry-submit-button")).toBeDisabled();
+      expect(saveDays).not.toHaveBeenCalled();
+    });
+  });
+
+  it("blocks Sick Day selection and saving on a submitted timesheet", () => {
+    render(
+      <EditDayEntry
+        {...baseProps}
+        startDate={baseProps.endDate}
+        calendarDays={{ "2024-06-03": { closed: true, hol: false, nwd: false } }}
+      />
+    );
+
+    const save = screen.getByTestId("day-entry-submit-button");
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByText("Sick Day"));
+    expect(screen.getByTestId("day-entry-sick-radio")).not.toBeChecked();
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(saveDays).not.toHaveBeenCalled();
+  });
+
   it("updates an existing day entry", async () => {
     render(
       <EditDayEntry {...baseProps} dayEntries={[makeDayEntry()]} endDate={baseProps.startDate} />
@@ -569,6 +690,63 @@ describe("EditDayEntry", () => {
       expect(saveDays).toHaveBeenCalledWith(expect.objectContaining({ leaveHours: 8 }))
     );
     expect(screen.queryByText(/No overtime allowed/i)).not.toBeInTheDocument();
+  });
+
+  describe("sick leave on a public holiday", () => {
+    const sickHoliday = makeDayEntry({
+      id: 8,
+      day: "2026-12-08",
+      isHoliday: true,
+      isSick: true,
+      dueHours: 0,
+    });
+    const props = {
+      ...baseProps,
+      startDate: new Date(sickHoliday.day),
+      endDate: new Date(sickHoliday.day),
+      dayEntries: [sickHoliday],
+      calendarDays: { "2026-12-08": { closed: false, hol: true, nwd: true } },
+      schedule: { "2026_12_08": 0 },
+    };
+
+    it("updates the protocol number for an existing sick day", async () => {
+      render(<EditDayEntry {...props} dayEntries={[{ ...sickHoliday, protocolNumber: "123" }]} />);
+
+      expect(screen.getByTestId("day-entry-sick-radio")).toBeChecked();
+      const protocol = screen.getByLabelText(/protocol number/i);
+      expect(protocol).toHaveValue("123");
+      fireEvent.change(protocol, { target: { value: "456" } });
+      fireEvent.click(screen.getByTestId("day-entry-submit-button"));
+
+      await waitFor(() =>
+        expect(saveDays).toHaveBeenCalledWith(
+          expect.objectContaining({
+            dates: ["2026-12-08"],
+            isSick: true,
+            askedHoliday: false,
+            protocolNumber: "456",
+          })
+        )
+      );
+    });
+
+    it("sends the sick day ID to Delete", async () => {
+      render(<EditDayEntry {...props} />);
+
+      fireEvent.click(screen.getByTestId("delete-button"));
+
+      await waitFor(() => expect(deleteDay).toHaveBeenCalledWith([sickHoliday.id]));
+      expect(clearDays).not.toHaveBeenCalled();
+    });
+
+    it("sends the sick day ID to Clear Day", async () => {
+      render(<EditDayEntry {...props} />);
+
+      fireEvent.click(screen.getByTestId("clear-button"));
+
+      await waitFor(() => expect(clearDays).toHaveBeenCalledWith([sickHoliday.id]));
+      expect(deleteDay).not.toHaveBeenCalled();
+    });
   });
 
   it("deletes existing day entries", async () => {
